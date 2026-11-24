@@ -760,6 +760,24 @@ def test_load_parameter_when_set_in_all_if_branches(env):
     assert tmpl.render(a={"b": 0}) == "01"
 
 
+def test_set_in_all_if_branches_ignores_context_value(env):
+    tmpl = env.from_string(
+        "{% if c == 1 %}{% set output = 'a' %}"
+        "{% elif c == 2 %}{% set output = 'b' %}"
+        "{% else %}{% set output = 'c' %}{% endif %}"
+        "{{ output }}"
+    )
+    assert [tmpl.render(c=i, output="ctx") for i in (1, 2, 3)] == ["a", "b", "c"]
+
+
+def test_load_parameter_when_read_in_elif_condition(env):
+    tmpl = env.from_string(
+        "{% if c %}{% set x = 1 %}{% elif x %}{% set x = 2 %}"
+        "{% else %}{% set x = 3 %}{% endif %}{{ x }}"
+    )
+    assert tmpl.render(c=False, x="ctx") == "2"
+
+
 @pytest.mark.parametrize("unicode_char", ["\N{FORM FEED}", "\x85"])
 def test_unicode_whitespace(env, unicode_char):
     content = "Lorem ipsum\n" + unicode_char + "\nMore text"

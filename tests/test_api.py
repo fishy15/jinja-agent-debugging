@@ -179,6 +179,60 @@ class TestMeta:
         x = meta.find_undeclared_variables(ast)
         assert x == {"foo"}
 
+    @pytest.mark.parametrize(
+        ("source", "expected"),
+        [
+            pytest.param(
+                "{% if c %}{% set x = 1 %}{% elif d %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c", "d"},
+                id="set in if, elif, and else",
+            ),
+            pytest.param(
+                "{% if c %}{% set x = 1 %}{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c"},
+                id="set in if and else",
+            ),
+            pytest.param(
+                "{% if c %}{% set x = 1 %}{% endif %}{{ x }}",
+                {"c", "x"},
+                id="set in if, no else",
+            ),
+            pytest.param(
+                "{% if c %}{% set x = 1 %}{% else %}{% endif %}{{ x }}",
+                {"c", "x"},
+                id="set only in if",
+            ),
+            pytest.param(
+                "{% if c %}{% else %}{% set x = 1 %}{% endif %}{{ x }}",
+                {"c", "x"},
+                id="set only in else",
+            ),
+            pytest.param(
+                "{% if a %}{% set x = 1 %}{% elif b %}{% set x = 2 %}{% endif %}{{ x }}",
+                {"a", "b", "x"},
+                id="set in if and elif, no else",
+            ),
+            pytest.param(
+                "{% set x = 0 %}{% if c %}{% set x = 1 %}{% endif %}{{ x }}",
+                {"c"},
+                id="set before if",
+            ),
+            pytest.param(
+                "{% if c %}{% set x = 1 %}{% elif x %}{% set x = 2 %}"
+                "{% else %}{% set x = 3 %}{% endif %}{{ x }}",
+                {"c", "x"},
+                id="read in elif condition before set in all branches",
+            ),
+        ],
+    )
+    def test_find_undeclared_variables_set_in_if_branches(
+        self, env, source, expected
+    ):
+        # A name is undeclared only if some path can use it without having set
+        # it first, including a read in an elif condition.
+        assert meta.find_undeclared_variables(env.parse(source)) == expected
+
     def test_find_refererenced_templates(self, env):
         ast = env.parse('{% extends "layout.html" %}{% include helper %}')
         i = meta.find_referenced_templates(ast)
