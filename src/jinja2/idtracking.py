@@ -121,19 +121,42 @@ class Symbols:
             self._define_ref(name, load=(VAR_LOAD_RESOLVE, name))
 
     def branch_update(self, branch_symbols: t.Sequence["Symbols"]) -> None:
-        stores: t.Set[str] = set()
+        # Count how many branches store each name. A name stored in every
+        # branch is assigned on all paths, so it does not need to be loaded
+        # initially.
+        stores: t.Dict[str, int] = {}
 
         for branch in branch_symbols:
-            stores.update(branch.stores)
+            for target in branch.stores:
+                if target in self.stores:
+                    continue
 
-        stores.difference_update(self.stores)
+                stores[target] = stores.get(target, 0) + 1
 
+        # The branches share identifiers, so when merging keep a real load
+        # (resolve or alias, such as from a read before the store) over an
+        # undefined that only comes from the branch's own store.
         for sym in branch_symbols:
             self.refs.update(sym.refs)
-            self.loads.update(sym.loads)
+
+            for ident, load in sym.loads.items():
+                existing = self.loads.get(ident)
+
+                if (
+                    load[0] == VAR_LOAD_UNDEFINED
+                    and existing is not None
+                    and existing[0] != VAR_LOAD_UNDEFINED
+                ):
+                    continue
+
+                self.loads[ident] = load
+
             self.stores.update(sym.stores)
 
-        for name in stores:
+        for name, branch_count in stores.items():
+            if branch_count == len(branch_symbols):
+                continue
+
             target = self.find_ref(name)
             assert target is not None, "should not happen"
 
@@ -262,10 +285,17 @@ class FrameSymbolVisitor(NodeVisitor):
             self.symbols = original_symbols
             return rv
 
-        body_symbols = inner_visit(node.body)
-        elif_symbols = inner_visit(node.elif_)
-        else_symbols = inner_visit(node.else_ or ())
-        self.symbols.branch_update([body_symbols, elif_symbols, else_symbols])
+        # The branches are mutually exclusive: the body, each elif, and the
+        # else. An elif's test only runs if no earlier branch did, so it is
+        # visited with its body. A missing else is an empty branch, so a name
+        # can only be stored in every branch if there is an else.
+        branches = [inner_visit(node.body)]
+
+        for elif_ in node.elif_:
+            branches.append(inner_visit([elif_.test, *elif_.body]))
+
+        branches.append(inner_visit(node.else_ or ()))
+        self.symbols.branch_update(branches)
 
     def visit_Macro(self, node: nodes.Macro, **kwargs: t.Any) -> None:
         self.symbols.store(node.name)
