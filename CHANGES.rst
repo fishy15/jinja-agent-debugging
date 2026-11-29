@@ -1,5 +1,18 @@
 .. currentmodule:: jinja2
 
+Version 3.1.7
+-------------
+
+Unreleased
+
+-   A variable that is set in every branch of an ``{% if %}{% elif %}{% else %}``
+    block, and not read before it is set, is no longer reported by
+    ``meta.find_undeclared_variables``. This restores the behavior from 3.1.4
+    for ``if``/``elif``/``else`` blocks and also applies to a plain
+    ``if``/``else``. Variables that are read before being set, including in an
+    ``elif`` condition, are still loaded from the context.
+
+
 Version 3.1.6
 -------------
 
